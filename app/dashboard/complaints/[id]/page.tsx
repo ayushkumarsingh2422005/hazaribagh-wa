@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { requireSection, buildComplaintFilter } from '@/lib/admin-auth';
 import { resolvePhotoUrl } from '@/lib/blob-upload';
 import { COMPLAINT_TYPE_LABELS } from '@/lib/complaint-services';
+import { buildListHref, parseOptionalFilter, parseSearchQuery, statusTabForRecord } from '@/lib/list-query';
 
 const complaintTypeLabels = COMPLAINT_TYPE_LABELS;
 
@@ -39,18 +40,32 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export default async function ComplaintDetailPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ id: string }>;
+    searchParams: Promise<{ status?: string; q?: string; category?: string; flow?: string; station?: string }>;
 }) {
     const user = await requireSection('complaints');
     const complaintFilter = await buildComplaintFilter(user);
 
     const { id } = await params;
+    const listParams = await searchParams;
     const complaint = await getComplaint(id, complaintFilter);
 
     if (!complaint) {
         redirect('/dashboard/complaints');
     }
+
+    const searchQuery = parseSearchQuery(listParams.q);
+    const backStatus =
+        listParams.status === 'all' || searchQuery ? 'all' : statusTabForRecord(complaint.status);
+    const backHref = buildListHref('/dashboard/complaints', {
+        status: backStatus,
+        q: searchQuery || undefined,
+        category: parseOptionalFilter(listParams.category) || undefined,
+        flow: parseOptionalFilter(listParams.flow) || undefined,
+        station: parseOptionalFilter(listParams.station) || undefined,
+    });
 
     const missingPersonPhotoSrc = resolvePhotoUrl(
         (complaint as { missingPersonPhotoUrl?: string }).missingPersonPhotoUrl
@@ -61,7 +76,7 @@ export default async function ComplaintDetailPage({
             <PageHeader
                 title="Complaint Details"
                 size="detail"
-                backLink={{ href: '/dashboard/complaints', label: 'Back to Complaints' }}
+                backLink={{ href: backHref, label: 'Back to Complaints' }}
                 meta={
                     <>
                         {complaint.complaintId && (

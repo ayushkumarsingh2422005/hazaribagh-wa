@@ -43,7 +43,7 @@ export interface IComplaint extends Document {
     /** Public URL path for missing-person photo (e.g. /uploads/missing-person/uuid.jpg) */
     missingPersonPhotoUrl?: string;
     suggestion?: string;
-    status: 'pending' | 'in_progress' | 'resolved';
+    status: 'pending' | 'in_progress' | 'resolved' | 'closed';
     /** whatsapp = chatbot, app = Hazaribagh Saathi mobile app */
     source?: 'whatsapp' | 'app';
     assignedTo?: string;
@@ -112,7 +112,7 @@ const ComplaintSchema = new Schema<IComplaint>(
         suggestion: String,
         status: {
             type: String,
-            enum: ['pending', 'in_progress', 'resolved'],
+            enum: ['pending', 'in_progress', 'resolved', 'closed'],
             default: 'pending',
         },
         source: {

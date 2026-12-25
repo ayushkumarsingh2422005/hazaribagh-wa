@@ -7,7 +7,7 @@ export interface IRawComplaint extends Document {
     rawText: string;
     /** Chat flow step when submitted (e.g. sub_passport_delay, suggestion_form). */
     flowStep: string;
-    status: 'pending' | 'in_progress' | 'resolved';
+    status: 'pending' | 'in_progress' | 'resolved' | 'closed';
     assignedTo?: string;
     resolvedAt?: Date;
     createdAt: Date;
@@ -37,7 +37,7 @@ const RawComplaintSchema = new Schema<IRawComplaint>(
         },
         status: {
             type: String,
-            enum: ['pending', 'in_progress', 'resolved'],
+            enum: ['pending', 'in_progress', 'resolved', 'closed'],
             default: 'pending',
         },
         assignedTo: String,

@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { complaintTypeLabels, flowStepToComplaintTypeKey } from '@/lib/complaint-services';
 import { requireSection, buildRawComplaintFilter } from '@/lib/admin-auth';
+import { buildListHref, parseOptionalFilter, parseSearchQuery, statusTabForRecord } from '@/lib/list-query';
 
 async function getRawComplaint(id: string, filter: Record<string, unknown> = {}) {
     await connectDB();
@@ -26,13 +27,16 @@ async function getRawComplaint(id: string, filter: Record<string, unknown> = {})
 
 export default async function RawComplaintDetailPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ id: string }>;
+    searchParams: Promise<{ status?: string; q?: string; category?: string; station?: string }>;
 }) {
     const user = await requireSection('raw_complaints');
     const rawFilter = await buildRawComplaintFilter(user);
 
     const { id } = await params;
+    const listParams = await searchParams;
     const row = await getRawComplaint(id, rawFilter);
 
     if (!row) {
@@ -40,13 +44,22 @@ export default async function RawComplaintDetailPage({
     }
 
     const typeLabel = complaintTypeLabels[row.complaintTypeKey] || row.flowStep;
+    const searchQuery = parseSearchQuery(listParams.q);
+    const backStatus =
+        listParams.status === 'all' || searchQuery ? 'all' : statusTabForRecord(row.status);
+    const backHref = buildListHref('/dashboard/raw-complaints', {
+        status: backStatus,
+        q: searchQuery || undefined,
+        category: parseOptionalFilter(listParams.category) || undefined,
+        station: parseOptionalFilter(listParams.station) || undefined,
+    });
 
     return (
         <DashboardLayout section="raw_complaints">
             <PageHeader
                 title="Raw submission details"
                 size="detail"
-                backLink={{ href: '/dashboard/raw-complaints', label: 'Back to raw submissions' }}
+                backLink={{ href: backHref, label: 'Back to raw submissions' }}
                 meta={
                     <>
                         {row.rawComplaintId && (

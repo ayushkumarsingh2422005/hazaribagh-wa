@@ -25,10 +25,12 @@ export function StatusTabs({
     basePath,
     active,
     counts,
+    query,
 }: {
     basePath: string;
     active: StatusTabValue;
     counts: { pending: number; inProgress: number; resolved: number; all: number };
+    query?: Record<string, string | undefined>;
 }) {
     const countFor = (value: StatusTabValue) => {
         if (value === 'pending') return counts.pending;
@@ -57,7 +59,15 @@ export function StatusTabs({
         <div className="flex flex-wrap gap-2 mb-4 p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
             {TABS.map(tab => {
                 const count = countFor(tab.value);
-                const href = `${basePath}?status=${tab.value}&page=1`;
+                const params = new URLSearchParams();
+                params.set('status', tab.value);
+                params.set('page', '1');
+                if (query) {
+                    for (const [key, value] of Object.entries(query)) {
+                        if (value) params.set(key, value);
+                    }
+                }
+                const href = `${basePath}?${params.toString()}`;
                 const isActive = active === tab.value;
                 return (
                     <Link

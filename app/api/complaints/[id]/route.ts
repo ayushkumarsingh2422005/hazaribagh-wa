@@ -42,9 +42,16 @@ export async function PUT(
             return apiForbidden();
         }
 
+        const allowedStatuses = ['pending', 'in_progress', 'resolved', 'closed'];
+        if (!allowedStatuses.includes(data.status)) {
+            return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+        }
+
         const updateData: Record<string, string> = { status: data.status };
         if (data.assignedTo) updateData.assignedTo = data.assignedTo;
-        if (data.status === 'resolved') updateData.resolvedAt = new Date().toISOString();
+        if (data.status === 'resolved' || data.status === 'closed') {
+            updateData.resolvedAt = new Date().toISOString();
+        }
 
         const complaint = await Complaint.findByIdAndUpdate(id, updateData, { new: true });
 

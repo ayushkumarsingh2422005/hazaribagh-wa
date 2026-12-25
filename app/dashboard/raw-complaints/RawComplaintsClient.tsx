@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Search, X, Phone } from 'lucide-react';
 import { statusBadgeClass } from '@/lib/complaint-status-sections';
 import { Pagination } from '@/components/ui/Pagination';
@@ -9,6 +10,7 @@ import { Card, CardBody, ListRow } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FILTER_INPUT_CLASS, SELECT_CLASS } from '@/components/ui/field-styles';
 import type { StatusTabValue } from '@/components/ui/StatusTabs';
+import { buildDetailHref, buildListHref } from '@/lib/list-query';
 
 interface RawComplaintRow {
     _id: string;
@@ -33,6 +35,10 @@ interface Props {
     complaintTypeLabels: Record<string, string>;
     policeStations: string[];
     activeStatus: StatusTabValue;
+    searchQuery: string;
+    categoryFilter: string;
+    policeStationFilter: string;
+    searchingAllStatuses: boolean;
     pagination?: {
         basePath: string;
         page: number;
@@ -40,6 +46,7 @@ interface Props {
         total: number;
         pageSize: number;
         status: StatusTabValue;
+        query?: Record<string, string | undefined>;
     };
 }
 
@@ -62,10 +69,12 @@ function RawComplaintCard({
     row,
     complaintTypeLabels,
     searchQuery,
+    detailHref,
 }: {
     row: RawComplaintRow;
     complaintTypeLabels: Record<string, string>;
     searchQuery: string;
+    detailHref: string;
 }) {
     const typeLabel = complaintTypeLabels[row.complaintTypeKey] || row.flowStep;
     const preview = row.rawText.replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -97,7 +106,7 @@ function RawComplaintCard({
                     </p>
                 </div>
                 <Link
-                    href={`/dashboard/raw-complaints/${row._id}`}
+                    href={detailHref}
                     className="shrink-0 text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 font-semibold"
                 >
                     View →
@@ -120,48 +129,56 @@ export default function RawComplaintsClient({
     complaintTypeLabels,
     policeStations,
     activeStatus,
+    searchQuery: initialQuery,
+    categoryFilter,
+    policeStationFilter,
+    searchingAllStatuses,
     pagination,
 }: Props) {
-    const [searchQuery, setSearchQuery] = useState('');
-    const [categoryFilter, setCategoryFilter] = useState('all');
-    const [policeStationFilter, setPoliceStationFilter] = useState('all');
+    const router = useRouter();
+    const [searchQuery, setSearchQuery] = useState(initialQuery);
 
-    const filtered = useMemo(() => {
-        let result = rawComplaints;
+    useEffect(() => {
+        setSearchQuery(initialQuery);
+    }, [initialQuery]);
 
-        if (categoryFilter !== 'all') {
-            const group = groups.find(g => g.label === categoryFilter);
-            if (group) result = result.filter(c => group.types.includes(c.complaintTypeKey));
-        }
+    const listParams = {
+        status: activeStatus,
+        q: searchQuery.trim() || undefined,
+        category: categoryFilter !== 'all' ? categoryFilter : undefined,
+        station: policeStationFilter !== 'all' ? policeStationFilter : undefined,
+    };
 
-        if (policeStationFilter !== 'all') {
-            const stationQuery = policeStationFilter.toLowerCase();
-            result = result.filter(c => c.rawText.toLowerCase().includes(stationQuery));
-        }
+    const navigate = (next: Partial<typeof listParams> & { page?: number }) => {
+        router.push(
+            buildListHref('/dashboard/raw-complaints', {
+                status: next.status ?? activeStatus,
+                q: 'q' in next ? next.q : listParams.q,
+                category: 'category' in next ? next.category : listParams.category,
+                station: 'station' in next ? next.station : listParams.station,
+                page: next.page ?? 1,
+            })
+        );
+    };
 
-        const q = searchQuery.trim().toLowerCase();
-        if (q) {
-            result = result.filter(
-                c =>
-                    c.rawComplaintId?.toLowerCase().includes(q) ||
-                    c.phoneNumber.toLowerCase().includes(q) ||
-                    c.rawText.toLowerCase().includes(q) ||
-                    c.flowStep.toLowerCase().includes(q)
-            );
-        }
+    useEffect(() => {
+        const handle = window.setTimeout(() => {
+            if (searchQuery.trim() === initialQuery.trim()) return;
+            navigate({ q: searchQuery.trim() || undefined, page: 1 });
+        }, 300);
+        return () => window.clearTimeout(handle);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery, initialQuery]);
 
-        return result;
-    }, [rawComplaints, categoryFilter, policeStationFilter, searchQuery, groups]);
-
-    const hasActiveFilters = categoryFilter !== 'all' || policeStationFilter !== 'all' || searchQuery.trim() !== '';
+    const hasActiveFilters =
+        categoryFilter !== 'all' || policeStationFilter !== 'all' || searchQuery.trim() !== '';
 
     const clearAll = () => {
         setSearchQuery('');
-        setCategoryFilter('all');
-        setPoliceStationFilter('all');
+        router.push(buildListHref('/dashboard/raw-complaints', { status: activeStatus }));
     };
 
-    const totalShown = filtered.length;
+    const totalShown = rawComplaints.length;
     const statusLabel = STATUS_LABELS[activeStatus];
 
     return (
@@ -174,12 +191,15 @@ export default function RawComplaintsClient({
                         type="text"
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
-                        placeholder="Search by reference ID, phone, or message text…"
+                        placeholder="Search by name, reference ID, phone, or message text…"
                         className={`${FILTER_INPUT_CLASS} pr-9`}
                     />
                     {searchQuery && (
                         <button
-                            onClick={() => setSearchQuery('')}
+                            onClick={() => {
+                                setSearchQuery('');
+                                navigate({ q: undefined, page: 1 });
+                            }}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                             aria-label="Clear search"
                         >
@@ -187,6 +207,12 @@ export default function RawComplaintsClient({
                         </button>
                     )}
                 </div>
+
+                {searchingAllStatuses && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Search is looking through every status, including In Progress and Closed.
+                    </p>
+                )}
 
                 <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center flex-wrap">
                     <div className="flex items-center gap-2">
@@ -196,7 +222,12 @@ export default function RawComplaintsClient({
                         <select
                             id="raw-category-filter"
                             value={categoryFilter}
-                            onChange={e => setCategoryFilter(e.target.value)}
+                            onChange={e =>
+                                navigate({
+                                    category: e.target.value !== 'all' ? e.target.value : undefined,
+                                    page: 1,
+                                })
+                            }
                             className={SELECT_CLASS}
                         >
                             <option value="all">All Categories</option>
@@ -215,7 +246,12 @@ export default function RawComplaintsClient({
                         <select
                             id="raw-station-filter"
                             value={policeStationFilter}
-                            onChange={e => setPoliceStationFilter(e.target.value)}
+                            onChange={e =>
+                                navigate({
+                                    station: e.target.value !== 'all' ? e.target.value : undefined,
+                                    page: 1,
+                                })
+                            }
                             className={SELECT_CLASS}
                         >
                             <option value="all">All Stations</option>
@@ -229,7 +265,7 @@ export default function RawComplaintsClient({
 
                     <div className="flex items-center gap-3 sm:ml-auto">
                         <span className="text-xs text-slate-400 dark:text-slate-500">
-                            {totalShown} on this page
+                            {pagination ? `${pagination.total} matching` : `${totalShown} shown`}
                             {pagination && pagination.totalPages > 1 && (
                                 <> · page {pagination.page} of {pagination.totalPages}</>
                             )}
@@ -247,7 +283,7 @@ export default function RawComplaintsClient({
             </div>
 
             <Card>
-                {filtered.length === 0 ? (
+                {rawComplaints.length === 0 ? (
                     <EmptyState
                         icon={Search}
                         title="No raw submissions found"
@@ -255,18 +291,24 @@ export default function RawComplaintsClient({
                             hasActiveFilters
                                 ? 'Try adjusting your search or filters.'
                                 : statusLabel
-                                  ? `No ${statusLabel} entries on this page.`
-                                  : 'No entries on this page.'
+                                  ? `No ${statusLabel} entries.`
+                                  : 'No entries found.'
                         }
                     />
                 ) : (
                     <CardBody divided>
-                        {filtered.map(row => (
+                        {rawComplaints.map(row => (
                             <RawComplaintCard
                                 key={row._id}
                                 row={row}
                                 complaintTypeLabels={complaintTypeLabels}
-                                searchQuery={searchQuery}
+                                searchQuery={initialQuery}
+                                detailHref={buildDetailHref('/dashboard/raw-complaints', row._id, {
+                                    status: searchingAllStatuses ? 'all' : activeStatus,
+                                    q: initialQuery || undefined,
+                                    category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                                    station: policeStationFilter !== 'all' ? policeStationFilter : undefined,
+                                })}
                             />
                         ))}
                     </CardBody>
@@ -281,7 +323,7 @@ export default function RawComplaintsClient({
                     total={pagination.total}
                     pageSize={pagination.pageSize}
                     shown={totalShown}
-                    query={{ status: pagination.status }}
+                    query={{ status: pagination.status, ...pagination.query }}
                 />
             )}
         </div>
